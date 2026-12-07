@@ -209,7 +209,7 @@ async def test_prompt_exige_revisao_quando_faltam_fontes(monkeypatch) -> None:
 
     prompt_arg = model.bind_tools.return_value.ainvoke.call_args.args[0][0]
     assert "Regra da base de conhecimento" in prompt_arg.content
-    assert "solicite revisão humana" in prompt_arg.content
+    assert "encaminhe ao advogado responsável" in prompt_arg.content
     assert "nunca afirme " in prompt_arg.content
 
 

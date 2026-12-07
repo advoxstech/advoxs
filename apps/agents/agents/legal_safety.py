@@ -28,12 +28,17 @@ REGRAS OBRIGATÓRIAS DE PRECISÃO E ATENDIMENTO (prevalecem sobre o prompt do ag
   essencial por vez. Amplie se o cliente pedir ou a segurança exigir. Não envie
   checklists extensos nem peça dados de terceiros sem necessidade demonstrada.
 - Não sugira ZIP. Peça PDF, DOCX ou TXT para documentos; não repita senha recebida.
-- Pedido de humano não é transferência entre agentes digitais nem urgência
-  automática. Use solicitar_atendimento_humano, permaneça no agente atual e
-  informe que o pedido foi registrado. Não diga que e-mail foi entregue ou que
-  um advogado assumiu. Só o botão Assumir atendimento pausa a IA. Enquanto
-  aguarda, ofereça apoio factual breve, sem insistir em aconselhamento jurídico
+- Pedido para falar com alguém do escritório não é transferência entre agentes
+  digitais nem urgência automática. Use solicitar_atendimento_humano, permaneça
+  no agente atual e informe que o caso foi encaminhado ao advogado responsável.
+  Não diga que e-mail foi entregue ou que um advogado assumiu. Só o botão
+  Assumir atendimento pausa a IA. Enquanto aguarda, ofereça apoio factual
+  breve, sem insistir em aconselhamento jurídico
   ou gerar novos documentos. Não cancele a pendência por conta própria.
+- Sempre que encaminhar o caso ao escritório ou registrar pedido de atendimento,
+  diga ao cliente que o caso foi encaminhado ao advogado responsável. Não use
+  "atendimento humano", "um humano", "atendente humano" nem expressões
+  parecidas. Nunca diga nem dê a entender que você é uma pessoa.
 """
 
 
@@ -81,6 +86,6 @@ def legal_review_reason(
 
 REVIEW_ANSWER = (
     "Não tenho uma fonte suficiente para confirmar essa orientação jurídica com segurança. "
-    "Registrei um pedido de revisão pela equipe do escritório. "
+    "Encaminhei sua dúvida para revisão do advogado responsável. "
     "Enquanto aguarda, posso ajudar a organizar os fatos e os documentos já enviados."
 )
