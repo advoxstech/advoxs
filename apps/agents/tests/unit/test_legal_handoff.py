@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from agents.legal_safety import REVIEW_ANSWER, legal_review_reason
+from agents.legal_safety import LEGAL_SAFETY_RULE, REVIEW_ANSWER, legal_review_reason
 from agents.nodes import agent_node, tool_node
 from tests.factories import ai_response, ai_with_tool_call, base_state, mock_model
 
@@ -132,3 +132,40 @@ async def test_transfer_confirmation_precedes_specialist_reply(monkeypatch):
     assert len(answers) == 2
     assert "encaminhar" in answers[0]
     assert "assistente digital desta área" in answers[1]
+
+
+def test_rule_says_lawyer_in_charge_instead_of_human_attendance():
+    assert "encaminhado ao advogado responsável" in LEGAL_SAFETY_RULE
+    assert '"atendimento humano"' in LEGAL_SAFETY_RULE  # citado só como proibido
+    assert "Nunca diga nem dê a entender que você é uma pessoa" in LEGAL_SAFETY_RULE
+
+
+def test_review_answer_mentions_lawyer_in_charge_and_not_human():
+    assert "advogado responsável" in REVIEW_ANSWER
+    assert "humano" not in REVIEW_ANSWER.lower()
+
+
+async def test_registered_request_tells_agent_to_say_lawyer_in_charge():
+    response = ai_with_tool_call(
+        "solicitar_atendimento_humano", {"motivo": "Cliente quer falar com alguém"}
+    )
+    result = await tool_node(base_state(current_agent_id="other-1", messages=[response]))
+    content = result["messages"][0].content
+    assert "encaminhado ao advogado responsável" in content
+    assert "humano" not in content.lower()
+
+
+async def test_pending_request_prompt_does_not_say_human(monkeypatch):
+    monkeypatch.setenv("AGENTS_AUTO_SEARCH", "false")
+    model = mock_model(ai_response("oi"))
+    with patch("agents.nodes.model", model):
+        await agent_node(
+            base_state(
+                current_agent_id="other-1",
+                human_request_agent_id="other-1",
+                human_request_pending=True,
+            )
+        )
+    prompt = model.bind_tools.return_value.ainvoke.call_args.args[0][0].content
+    assert "PEDIDO DE ATENDIMENTO JÁ REGISTRADO" in prompt
+    assert "PEDIDO HUMANO" not in prompt

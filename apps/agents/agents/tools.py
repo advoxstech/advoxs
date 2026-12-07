@@ -66,7 +66,7 @@ async def buscar_base_conhecimento_agente(
     antes de pedir um documento ao cliente e sempre que a pergunta citar um
     contrato, cláusula, prazo, valor, data, pessoa ou processo específico.
     Diferencie fatos documentais de fundamentos jurídicos. Sem fontes suficientes,
-    não dê conclusões jurídicas: solicite revisão humana. Cada
+    não dê conclusões jurídicas: encaminhe ao advogado responsável. Cada
     agente só acessa os arquivos anexados a ele.
 
     Args:
@@ -79,7 +79,8 @@ async def buscar_base_conhecimento_agente(
         return {
             "status": "no_documents",
             "results": [],
-            "guidance": "Sem documentos: ofereça apoio factual e solicite revisão humana "
+            "guidance": "Sem documentos: ofereça apoio factual e encaminhe ao advogado "
+            "responsável "
             "se precisar concluir sobre direitos, obrigações ou prazos legais.",
         }
     # Legislação e jurisprudência do pacote da especialidade são buscadas à parte:
@@ -104,7 +105,8 @@ async def buscar_base_conhecimento_agente(
             "status": "unavailable",
             "results": [],
             "guidance": "Base indisponível: não conclua sobre direitos, obrigações ou prazos "
-            "legais. Solicite revisão humana e não alegue consulta aos documentos.",
+            "legais. Encaminhe ao advogado responsável e não alegue consulta aos "
+            "documentos.",
         }
     if len(groups) == 1:
         results = found[0]
@@ -112,7 +114,8 @@ async def buscar_base_conhecimento_agente(
         results = [hit for group in found for hit in group]
     guidance = (
         "Priorize os trechos relevantes. Se não encontrou conteúdo relevante, "
-        "limite-se ao apoio factual e solicite revisão humana para conclusões jurídicas."
+        "limite-se ao apoio factual e, para conclusões jurídicas, encaminhe ao advogado "
+        "responsável."
     )
     if office_ids and reference_ids:
         guidance += (
@@ -220,11 +223,14 @@ def sinalizar_urgencia(motivo: str) -> Command:
 
 @tool("solicitar_atendimento_humano")
 def solicitar_atendimento_humano(motivo: str, requesting_agent_id: str = "") -> Command:
-    """Registra pedido de pessoa da equipe, sem transferir a outro robô ou pausar a IA.
+    """Registra o pedido de atendimento e encaminha o caso ao advogado responsável.
 
-    Use quando o cliente pedir atendimento humano ou a questão precisar de revisão
-    profissional. Não confunda um pedido de humano com urgência. requesting_agent_id
-    é preenchido pelo sistema; nunca prometa entrega de e-mail ou atendimento imediato.
+    Use quando o cliente pedir para falar com alguém do escritório ou quando a
+    questão precisar de revisão profissional. Não transfere a outro agente, não
+    pausa a IA e não é urgência. Depois de registrar, diga ao cliente que o caso foi
+    encaminhado ao advogado responsável, sem prazo, sem prometer atendimento
+    imediato ou entrega de e-mail e sem dizer que o advogado já assumiu.
+    requesting_agent_id é preenchido pelo sistema.
     """
     return Command(
         update={

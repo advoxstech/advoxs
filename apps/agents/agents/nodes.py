@@ -74,8 +74,9 @@ _KNOWLEDGE_BASE_RULE = (
     "documento ao cliente quando as buscas não trouxerem a informação. Quando a busca trouxer "
     "conteúdo relevante, priorize as informações do escritório. Quando não houver documentos "
     "ou resultados relevantes, limite-se à coleta factual e informação geral não conclusiva. "
-    "Se faltar suporte para uma conclusão jurídica, solicite revisão humana; nunca afirme "
-    "que consultou ou encontrou algo nos documentos sem ter consultado."
+    "Se faltar suporte para uma conclusão jurídica, encaminhe ao advogado responsável "
+    "(solicitar_atendimento_humano); nunca afirme que consultou ou encontrou algo nos "
+    "documentos sem ter consultado."
 )
 
 # Vale para todo agente: o que dizer ao cliente quando um arquivo dele não pôde ser
@@ -345,7 +346,10 @@ async def agent_node(state: dict) -> Command:
         + SOURCE_RULE
     )
     if state.get("human_request_pending"):
-        prompt += "\nPEDIDO HUMANO JÁ REGISTRADO: não transfira de agente nem registre novamente."
+        prompt += (
+            "\nPEDIDO DE ATENDIMENTO JÁ REGISTRADO (caso já encaminhado ao advogado "
+            "responsável): não transfira de agente nem registre novamente."
+        )
     other_agents = [a for a in state.get("agents", []) if a["id"] != current["id"]]
     if state.get("human_request_pending"):
         other_agents = []
@@ -530,7 +534,8 @@ async def tool_node(state: dict) -> dict:
                 ToolMessage(
                     content=document_rejections.get(tool_call["id"])
                     or (
-                        "Pedido humano pendente: permaneça no agente atual e ofereça apoio factual."
+                        "Pedido de atendimento pendente (caso já encaminhado ao advogado "
+                        "responsável): permaneça no agente atual e ofereça apoio factual."
                         if tool_call["id"] in blocked
                         else "Finalize chamando responder_com_fontes sozinha, com answer não vazio."
                     ),
@@ -564,8 +569,9 @@ async def tool_node(state: dict) -> dict:
             content = (
                 "Conversa sinalizada como urgente para a equipe. Continue o atendimento."
                 if tool_call["name"] == "sinalizar_urgencia"
-                else "Pedido humano registrado. Permaneça no agente atual; "
-                "IA disponível até a equipe assumir."
+                else "Pedido registrado: o caso foi encaminhado ao advogado responsável. "
+                "Avise o cliente com essas palavras, sem prazo; permaneça no agente atual "
+                "até a equipe assumir."
                 if tool_call["name"] == "solicitar_atendimento_humano"
                 else ""
             )
