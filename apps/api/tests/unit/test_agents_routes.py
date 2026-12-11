@@ -352,6 +352,37 @@ class TestListKnowledgeBaseFiles:
         assert response.status_code == 200
         assert response.json()[0]["filename"] == "regimento.pdf"
 
+    def test_arquivo_sem_leitura_parcial_e_copia_de_pacote(self, client, session) -> None:
+        # No banco, partial_pages é NULL quando não houve leitura parcial; antes
+        # isso derrubava a rota com 500 para qualquer agente.
+        session.scalar.return_value = _agent()
+        file_row = SimpleNamespace(
+            id=uuid.uuid4(),
+            filename="Codigo_Civil.pdf",
+            size_bytes=2048,
+            mime_type="application/pdf",
+            status="ready",
+            error_message=None,
+            category="legislacao_especifica",
+            uploaded_at=datetime.now(UTC),
+            drive_file_id=None,
+            imported_at=None,
+            replaces_file_id=None,
+            deletion_requested_at=None,
+            pages_total=None,
+            partial_pages=None,
+            public_document_id=uuid.uuid4(),
+        )
+        session.execute.return_value = _execute_returning([file_row])
+
+        response = client.get(f"/api/v1/agents/{AGENT_ID}/knowledge-base-files")
+
+        assert response.status_code == 200
+        (item,) = response.json()
+        assert item["partial_pages"] == []
+        assert item["from_package"] is True
+        assert item["agent_ids"] == [str(AGENT_ID)]
+
     def test_agente_inexistente_retorna_404(self, client, session) -> None:
         session.scalar.return_value = None
 

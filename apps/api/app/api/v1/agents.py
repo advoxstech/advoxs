@@ -455,4 +455,27 @@ async def list_agent_knowledge_base_files(
         )
         .order_by(KnowledgeBaseFile.uploaded_at.desc())
     )
-    return [KnowledgeBaseFileOut.model_validate(f) for f in result.scalars().all()]
+    # Mesma montagem de GET /knowledge-base/files: no banco, partial_pages é NULL
+    # quando não houve leitura parcial, e model_validate direto recusava esse valor
+    # (500 para qualquer agente com arquivo assim).
+    return [
+        KnowledgeBaseFileOut(
+            id=f.id,
+            filename=f.filename,
+            size_bytes=f.size_bytes,
+            mime_type=f.mime_type,
+            status=f.status,
+            error_message=f.error_message,
+            category=getattr(f, "category", None),
+            uploaded_at=f.uploaded_at,
+            agent_ids=[agent_id],
+            drive_file_id=getattr(f, "drive_file_id", None),
+            imported_at=getattr(f, "imported_at", None),
+            replaces_file_id=getattr(f, "replaces_file_id", None),
+            deletion_requested_at=getattr(f, "deletion_requested_at", None),
+            pages_total=getattr(f, "pages_total", None),
+            partial_pages=getattr(f, "partial_pages", None) or [],
+            from_package=getattr(f, "public_document_id", None) is not None,
+        )
+        for f in result.scalars().all()
+    ]
