@@ -21,6 +21,32 @@ def test_identity_uses_current_office_name_without_inventing_one():
     assert "GVA" not in identity_rule({})
 
 
+def test_identity_does_not_require_introduction_in_every_answer():
+    # "IDENTIDADE OBRIGATÓRIA" no topo do prompt fazia o agente se reapresentar
+    # (nome + escritório) em toda resposta.
+    rule = identity_rule({"office_name": "GVA Advocacia"})
+    assert "OBRIGATÓRIA" not in rule
+    assert "só ao começar a falar com o" in rule
+    assert "não repita seu nome nem o do escritório" in rule
+
+
+def test_legal_rule_limits_self_identification_to_first_answer():
+    from agents.legal_safety import LEGAL_SAFETY_RULE
+
+    assert "ao começar a falar com o" in LEGAL_SAFETY_RULE
+    assert "não\n  repita seu nome, cargo ou escritório" in LEGAL_SAFETY_RULE
+    assert "Nunca se passe por advogado humano" in LEGAL_SAFETY_RULE
+
+
+def test_document_rule_asks_authorization_once_and_explains_pdf_only():
+    from agents.office_identity import DOCUMENT_DELIVERY_RULE
+
+    assert "uma única vez" in DOCUMENT_DELIVERY_RULE
+    assert "sem pedir nova confirmação" in DOCUMENT_DELIVERY_RULE
+    assert "Word/DOCX" in DOCUMENT_DELIVERY_RULE
+    assert "sai em PDF e gere mesmo assim" in DOCUMENT_DELIVERY_RULE
+
+
 async def test_current_office_identity_precedes_legacy_prompt_and_history(monkeypatch):
     monkeypatch.setenv("AGENTS_AUTO_SEARCH", "false")
     state = base_state(

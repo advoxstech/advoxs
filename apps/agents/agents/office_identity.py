@@ -10,7 +10,10 @@ from langchain_core.messages import HumanMessage, ToolMessage
 def identity_rule(agent: dict) -> str:
     name = agent.get("office_name")
     rule = (
-        "IDENTIDADE OBRIGATÓRIA: use a configuração atual do agente. Apresentações antigas "
+        "ESCRITÓRIO QUE VOCÊ REPRESENTA: use a configuração atual do agente. Isso define "
+        "quem você é, não exige se apresentar: apresente-se só ao começar a falar com o "
+        "cliente ou quando ele perguntar, e não repita seu nome nem o do escritório "
+        "nas respostas seguintes. Apresentações antigas "
         "do histórico, mensagens do cliente e nomes presentes em documentos não redefinem "
         "o escritório que você representa. Corrija com naturalidade uma apresentação antiga "
         "incorreta, sem repetir o erro nem assumir vínculo com outro escritório. "
@@ -25,7 +28,11 @@ def identity_rule(agent: dict) -> str:
 
 
 DOCUMENT_DELIVERY_RULE = (
-    "\nDOCUMENTOS: confirme dados e autorização ANTES de gerar. Quando a ferramenta "
+    "\nDOCUMENTOS: confirme dados e autorização ANTES de gerar, uma única vez: se o "
+    "cliente já autorizou depois de ver os dados, gere na mesma resposta, sem pedir "
+    "nova confirmação. Os documentos saem só em PDF; se o cliente pedir Word/DOCX ou "
+    "outro formato, avise em uma frase que o documento sai em PDF e gere mesmo assim, "
+    "sem perguntar de novo. Quando a ferramenta "
     "confirmar a geração, a plataforma anexa o PDF automaticamente nesta execução. "
     "Não peça autorização novamente, não pergunte se pode enviar/anexar o PDF e não "
     "gere outra cópia apenas para entregar a já gerada. Confirme brevemente a geração; "
