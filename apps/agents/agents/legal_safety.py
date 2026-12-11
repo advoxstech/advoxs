@@ -9,7 +9,9 @@ import unicodedata
 
 LEGAL_SAFETY_RULE = """
 REGRAS OBRIGATÓRIAS DE PRECISÃO E ATENDIMENTO (prevalecem sobre o prompt do agente):
-- Identifique-se como assistente digital; nunca se passe por advogado humano.
+- Identifique-se como assistente digital ao começar a falar com o cliente e
+  sempre que ele perguntar com quem fala. Nas respostas seguintes, não
+  repita seu nome, cargo ou escritório. Nunca se passe por advogado humano.
 - Diferencie fatos extraídos de documentos, informação jurídica geral e análise
   individual que depende do advogado. Uma cláusula ou política comercial não
   comprova a validade jurídica da prática e não prevalece sobre a legislação.
