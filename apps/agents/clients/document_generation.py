@@ -6,6 +6,7 @@ usa o WhatsApp real do tenant (ver agents/tools.py + services/document_storage.p
 
 import base64
 import os
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -94,6 +95,32 @@ _DRAFT_ENDPOINT_SEGMENT = {
 }
 
 _TIMEOUT_SECONDS = 90.0
+
+# O redator externo (make_{tipo}_llm) completava dado ausente com exemplo, como
+# "Av. Exemplo, 123 – Bairro Central" no cabeçalho de uma multa cujo endereço o
+# cliente não informou. Seu prompt não está neste repositório, então a regra
+# segue junto com os dados.
+_DRAFT_RULES = (
+    "\n\nREGRAS DE REDAÇÃO:\n"
+    "- Use somente os dados acima. Não invente endereço, CEP, CNPJ, CPF, telefone, "
+    "e-mail, nome, número, valor ou data.\n"
+    "- Se um dado não foi informado, omita a linha ou o trecho em que ele apareceria. "
+    "Nunca use exemplo ou marcador (como Av. Exemplo, 123, Fulano, XXX ou "
+    "000.000.000-00)."
+)
+_RETRY_NOTE = (
+    "\n- A versão anterior trouxe dado que não foi informado ({found}). Remova-o "
+    "e não o substitua por outro."
+)
+
+# Marcadores típicos de dado inventado num documento redigido.
+_PLACEHOLDER = re.compile(
+    r"(?:\b(?:rua|av(?:enida)?\.?|travessa|alameda|pra[cç]a)\s+(?:de\s+)?exemplo\b"
+    r"|\bfulan[oa]\b|\bbeltran[oa]\b|\bc[iy]clan[oa]\b"
+    r"|\bx{3,}\b|0{3}\.0{3}\.0{3}-0{2}|00\.000\.000/0000-00"
+    r"|\[\s*(?:inserir|preencher|endere[cç]o|nome|cpf|cnpj|cep|telefone)[^\]]*\])",
+    re.IGNORECASE,
+)
 
 
 class DocumentGenerationError(Exception):
@@ -186,6 +213,17 @@ async def _compile_pdf(
     return response.content
 
 
+def _without_empty_fields(text_payload: str) -> str:
+    """Tira as linhas "Campo: " sem valor: um rótulo vazio convida o redator a
+    preencher o dado por conta própria."""
+    lines = text_payload.split("\n")
+    return "\n".join(line for line in lines if not re.fullmatch(r"[^:\n]+:\s*", line))
+
+
+def _placeholders(texto: str) -> list[str]:
+    return list(dict.fromkeys(m.group(0) for m in _PLACEHOLDER.finditer(texto)))
+
+
 async def generate_pdf(tipo: str, text_payload: str, letterhead_pdf: bytes | None = None) -> bytes:
     """Encadeia as 3 chamadas (draft -> LaTeX -> PDF) e devolve os bytes do PDF.
 
@@ -193,8 +231,21 @@ async def generate_pdf(tipo: str, text_payload: str, letterhead_pdf: bytes | Non
     advertencia, oficio, edital_convocacao, aviso).
     """
     logger.info("Gerando documento | tipo={}", tipo)
+    payload = _without_empty_fields(text_payload)
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
-        texto = await _draft_document(client, tipo, text_payload)
+        texto = await _draft_document(client, tipo, payload + _DRAFT_RULES)
+        found = _placeholders(texto)
+        if found:
+            logger.warning("Redação com dado inventado; refazendo | tipo={}", tipo)
+            note = _RETRY_NOTE.format(found=", ".join(found))
+            texto = await _draft_document(client, tipo, payload + _DRAFT_RULES + note)
+            found = _placeholders(texto)
+            if found:
+                logger.error("Redação insiste em dado inventado | tipo={}", tipo)
+                raise DocumentGenerationError(
+                    "O documento não foi gerado: a redação incluiu dado que o cliente não "
+                    f"informou ({', '.join(found)}). Peça esse dado ao cliente e tente de novo."
+                )
         latex = await _draft_to_latex(client, texto)
         pdf_bytes = await _compile_pdf(client, latex, letterhead_pdf)
     logger.info("Documento gerado com sucesso | tipo={} tamanho_bytes={}", tipo, len(pdf_bytes))
