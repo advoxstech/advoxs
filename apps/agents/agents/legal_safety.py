@@ -48,6 +48,15 @@ def normalized(text: str) -> str:
     )
 
 
+# "art. 15 do regimento", "artigo 8º, § 2º, da convenção": dispositivo de um
+# documento do próprio caso, não da lei.
+_PRIVATE_ARTICLE = re.compile(
+    r"\bart(?:igo)?s?\.?\s*\d[\d.]*[^a-z\n]{0,12}?(?:d[oa]s?|n[oa]s?)\s+"
+    r"(?:proprio\s+|nosso\s+|seu\s+)?"
+    r"(?:regimento|convencao|contrato|estatuto|ata|edital|regulamento|instrumento)"
+)
+
+
 def legal_review_reason(
     answer: str,
     evidence: dict,
@@ -59,7 +68,9 @@ def legal_review_reason(
     Documentary extraction (dates/values) and factual intake remain available.
     Even attributed sources are not proof that an interpretation is correct.
     """
-    text = normalized(answer)
+    # Citar o artigo do regimento, da convenção ou do contrato é fato do caso (por
+    # exemplo, um dado da advertência ou da multa), não fundamento legal.
+    text = _PRIVATE_ARTICLE.sub(" ", normalized(answer))
     normative = re.search(
         r"\b(?:art(?:igo)?\.?\s*\d+|cdc\b|clt\b|lei\s+(?:n[ºo.]?\s*)?\d+"
         r"|prazo legal|legalmente obrigad[oa]|tem direito a|e obrigatori[oa]"

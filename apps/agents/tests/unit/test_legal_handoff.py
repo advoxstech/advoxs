@@ -40,6 +40,31 @@ def test_documentary_facts_and_intake_are_not_legal_conclusions(answer):
     assert legal_review_reason(answer, {"sources": []}) is None
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Confere os dados da advertência: apto 302, infração ao artigo 15 do regimento interno.",
+        "Multa com base no art. 15 do Regimento Interno, valor R$ 450,00.",
+        "Fundamento: art. 8º, § 2º, da convenção do condomínio.",
+        "Isso está no artigo 12 do contrato que vc enviou.",
+    ],
+)
+def test_articles_of_case_documents_are_facts_not_legal_conclusions(answer):
+    assert legal_review_reason(answer, {"sources": []}) is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "O art. 1.336 do Código Civil e o artigo 15 do regimento tratam disso.",
+        "Pelo art. 1.337 do CC, a multa pode chegar a cinco vezes a taxa.",
+        "O CDC, art. 49, se aplica junto do contrato.",
+    ],
+)
+def test_law_citations_still_require_source_next_to_case_documents(answer):
+    assert legal_review_reason(answer, {"sources": []})
+
+
 def test_known_withdrawal_regression_is_blocked_even_with_sources():
     assert legal_review_reason(
         "O frete depende da política da loja.",
