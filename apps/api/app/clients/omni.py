@@ -109,15 +109,26 @@ async def delete_channel_webhook(channel_id: str, webhook_id: str) -> None:
     )
 
 
+def _lacks_enterprise_role(exc: OmniApiError) -> bool:
+    """Recusa por falta da função ENTERPRISE na conta.
+
+    A documentação do Omni diz 422, mas em produção (2026-12-11) a consulta do
+    canal voltou 403 com "Channel listing requires ENTERPRISE role".
+    """
+    if exc.status_code == 422:
+        return True
+    return exc.status_code == 403 and "ENTERPRISE" in str(exc).upper()
+
+
 async def get_channel(channel_id: str) -> dict | None:
     """Dados do canal (conexão, número, WABA). None quando a conta não tem a
-    função ENTERPRISE, que essa rota exige (422)."""
+    função ENTERPRISE, que essa rota exige."""
     try:
         response = await _request(
             "GET", f"/v1/channels/{channel_id}", "Não foi possível consultar o canal no Omni"
         )
     except OmniApiError as exc:
-        if exc.status_code == 422:
+        if _lacks_enterprise_role(exc):
             logger.info("Consulta de canal indisponível no Omni (sem função ENTERPRISE)")
             return None
         raise

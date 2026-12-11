@@ -401,3 +401,39 @@ def test_omni_desligado_por_padrao_nao_exige_chave() -> None:
 @pytest.mark.parametrize(("service", "exige"), [("api", True), ("worker", True), ("agents", False)])
 def test_omni_ligado_exige_chave_no_api_e_no_worker(service, exige) -> None:
     assert ("OMNI_SECRET_KEY" in _complain(_prod(OMNI_ENABLED="true"), service)) is exige
+
+
+# --- consulta do canal sem a função ENTERPRISE ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (422, {"error": "Channel listing requires ENTERPRISE role"}),
+        # Resposta real do Omni em produção, diferente da documentação (422).
+        (403, {"error": "Channel listing requires ENTERPRISE role: listing and reading channels"}),
+    ],
+)
+async def test_consulta_do_canal_sem_enterprise_devolve_none(monkeypatch, status, body) -> None:
+    import httpx
+
+    from app.clients.omni import get_channel
+
+    response = httpx.Response(status, json=body, request=httpx.Request("GET", "https://x"))
+    monkeypatch.setattr(httpx.AsyncClient, "request", AsyncMock(return_value=response))
+
+    assert await get_channel("CANAL") is None
+
+
+async def test_outro_403_do_omni_continua_sendo_erro(monkeypatch) -> None:
+    import httpx
+
+    from app.clients.omni import get_channel
+
+    response = httpx.Response(
+        403, json={"error": "Invalid secret key"}, request=httpx.Request("GET", "https://x")
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "request", AsyncMock(return_value=response))
+
+    with pytest.raises(OmniApiError):
+        await get_channel("CANAL")
