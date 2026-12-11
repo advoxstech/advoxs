@@ -26,7 +26,9 @@ class FakeAsyncClient:
     async def post(self, url, **kwargs):
         FakeAsyncClient.calls.append((url, kwargs))
         endpoint = url.rsplit("/", 1)[-1]
-        return FakeAsyncClient.responses[endpoint]
+        response = FakeAsyncClient.responses[endpoint]
+        # Uma lista responde chamadas sucessivas ao mesmo endpoint, em ordem.
+        return response.pop(0) if isinstance(response, list) else response
 
 
 def _ok_response(
@@ -148,3 +150,72 @@ async def test_make_latex_vazio_vira_document_generation_error():
 
     with pytest.raises(DocumentGenerationError):
         await generate_pdf("aviso", "campo: valor")
+
+
+def _llm_payloads() -> list[str]:
+    return [kwargs["json"]["text"] for url, kwargs in FakeAsyncClient.calls if url.endswith("_llm")]
+
+
+async def test_redacao_recebe_regras_e_nao_recebe_campos_vazios():
+    FakeAsyncClient.responses = {
+        "make_multa_llm": _ok_response(json_body={"multa": "texto da multa"}),
+        "make_latex": _ok_response(text="latex"),
+        "compile_latex": _ok_response(content=b"%PDF-1.4"),
+    }
+
+    await generate_pdf(
+        "multa", "Condomínio: Residencial Atalaia\nArtigo infringido: \nValor: R$ 450"
+    )
+
+    (payload,) = _llm_payloads()
+    assert "Condomínio: Residencial Atalaia" in payload
+    assert "Valor: R$ 450" in payload
+    assert "Artigo infringido" not in payload
+    assert "Não invente endereço" in payload
+
+
+async def test_endereco_inventado_faz_redigir_de_novo():
+    FakeAsyncClient.responses = {
+        "make_multa_llm": [
+            _ok_response(json_body={"multa": "Residencial Atalaia\nAv. Exemplo, 123 – Bairro"}),
+            _ok_response(json_body={"multa": "Residencial Atalaia\nAracaju/SE"}),
+        ],
+        "make_latex": _ok_response(text="latex"),
+        "compile_latex": _ok_response(content=b"%PDF-1.4"),
+    }
+
+    assert await generate_pdf("multa", "Condomínio: Residencial Atalaia") == b"%PDF-1.4"
+
+    first, second = _llm_payloads()
+    assert "versão anterior trouxe dado que não foi informado (Av. Exemplo)" in second
+    assert "versão anterior" not in first
+    _, latex_kwargs = FakeAsyncClient.calls[2]
+    assert latex_kwargs["json"] == {"text": "Residencial Atalaia\nAracaju/SE"}
+
+
+async def test_dado_inventado_duas_vezes_nao_gera_o_pdf():
+    inventado = _ok_response(json_body={"multa": "Morador: Fulano de Tal, CPF 000.000.000-00"})
+    FakeAsyncClient.responses = {"make_multa_llm": [inventado, inventado]}
+
+    with pytest.raises(DocumentGenerationError, match="Peça esse dado ao cliente"):
+        await generate_pdf("multa", "Unidade: 302")
+
+    assert len(FakeAsyncClient.calls) == 2  # nenhuma chamada a make_latex
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Fica eleito o foro de Aracaju/SE. Rua das Flores, 45.",
+        "Por exemplo, armazene água na véspera.",
+        "Valor: R$ 3.000,00; CPF 123.456.789-00.",
+    ],
+)
+async def test_texto_legitimo_nao_e_marcado_como_inventado(texto):
+    FakeAsyncClient.responses = {
+        "make_aviso_llm": _ok_response(json_body={"aviso": texto}),
+        "make_latex": _ok_response(text="latex"),
+        "compile_latex": _ok_response(content=b"%PDF-1.4"),
+    }
+    await generate_pdf("aviso", "Assunto: caixa d água")
+    assert len(_llm_payloads()) == 1
