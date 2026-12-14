@@ -38,7 +38,7 @@ retrofit já concluído.
 
    Dependências externas de embedding:
      • OpenAI Embeddings  (vetor denso)   — text-embedding-3-small
-     • OpenAI Chat        (HyDE/keywords) — gpt-5-mini
+     • OpenAI Chat        (HyDE/keywords) — CHAT_MODEL (gpt-6.1-terra)
      • API local Sparse   (vetor esparso) — URL_API_LOCAL_SPARSE  (POST /embed)
 ```
 
@@ -395,7 +395,7 @@ Carregadas de `.env` via `python-dotenv`. **Não versione segredos reais.**
 | `QDRANT_COLLECTION`    | Nome da collection única.                          | `advoxs_kb`                      |
 | `DENSE_VECTOR_SIZE`    | Dimensão do vetor denso.                           | `1536`                           |
 | `DENSE_MODEL`          | Modelo de embedding denso OpenAI.                  | `text-embedding-3-small`         |
-| `CHAT_MODEL`           | Modelo de chat para HyDE/keywords.                 | `gpt-5-mini`                     |
+| `CHAT_MODEL`           | Modelo de chat para HyDE/keywords.                 | `gpt-6.1-terra`                  |
 | `URL_API_LOCAL_SPARSE` | Endpoint da API de sparse embeddings (`POST`).     | `http://host:8001/embed`         |
 | `TOP_K`                | Nº de resultados finais.                           | `5`                              |
 | `PREFETCH_K`           | Candidatos por ramo antes do RRF.                  | `20`                             |
