@@ -20,6 +20,8 @@ import redis.asyncio as aioredis
 from dotenv import load_dotenv
 from loguru import logger
 
+from core.safe_logging import safe_error
+
 load_dotenv()
 
 REDIS_HOST = os.getenv("REDIS_HOST")
@@ -67,7 +69,9 @@ async def reserve(conversation_id: str, tool_name: str, *, new_version: bool) ->
             return None
         return json.loads(current)
     except Exception as exc:  # noqa: BLE001 — Redis fora não pode impedir o documento
-        logger.warning("Trava de documento indisponível; gerando sem trava | erro={}", exc)
+        logger.warning(
+            "Trava de documento indisponível; gerando sem trava | erro={}", safe_error(exc)
+        )
         return None
     finally:
         await r.aclose()
@@ -85,7 +89,7 @@ async def finish(conversation_id: str, tool_name: str, *, generated: bool) -> No
         else:
             await r.delete(key)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Trava de documento indisponível ao concluir | erro={}", exc)
+        logger.warning("Trava de documento indisponível ao concluir | erro={}", safe_error(exc))
     finally:
         await r.aclose()
 

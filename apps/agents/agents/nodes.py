@@ -40,6 +40,7 @@ from agents.tools import (
     tools,
     transfer_to_agent,
 )
+from core.safe_logging import safe_error
 from services import document_guard
 
 load_dotenv()
@@ -209,7 +210,7 @@ async def _force_document_call(document_tools: list, prompt: str, last_messages:
             [SystemMessage(content=prompt + _FORCED_DOCUMENT_NOTE), *last_messages]
         )
     except Exception as exc:  # noqa: BLE001 — sem a forçada, segue a resposta original
-        logger.warning("Geração forçada falhou | erro={}", exc)
+        logger.warning("Geração forçada falhou | erro={}", safe_error(exc))
         return None
     calls = [c for c in forced.tool_calls if c["name"] in DOCUMENT_TOOLS]
     if not calls:
