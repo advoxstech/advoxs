@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -45,7 +46,11 @@ from services import document_guard
 
 load_dotenv()
 
-model = ChatOpenAI(model="gpt-5-mini-2025-08-07", temperature=0)
+# Modelo dos agentes, configurável sem deploy. O gpt-5-mini (e o snapshot
+# gpt-5-mini-2025-08-07, antes fixo aqui) foi desligado pela OpenAI em
+# 2026-12-11; o substituto oficial é o gpt-6.1-terra.
+AGENTS_LLM_MODEL = os.getenv("AGENTS_LLM_MODEL") or "gpt-6.1-terra"
+model = ChatOpenAI(model=AGENTS_LLM_MODEL, temperature=0)
 
 # Injetada incondicionalmente no prompt de todo agente (agent_node), nunca
 # dependendo do texto de instructions do tenant — evita que um especialista

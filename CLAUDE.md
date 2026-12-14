@@ -77,7 +77,7 @@ O caminho Meta/Z-API → `api` → fila Arq → `worker` → `agents` → Meta/Z
 | Microserviço de agentes (`agents`) | FastAPI + Python 3.13 |
 | Microserviço de RAG (`api_rag`) | FastAPI + Python 3.13 |
 | Orquestração de agentes | LangGraph (`StateGraph` + `Command`, checkpoint em Postgres) |
-| LLM (agentes) | OpenAI `gpt-5-mini` via `langchain-openai` |
+| LLM (agentes) | OpenAI `gpt-6.1-terra` via `langchain-openai` (`AGENTS_LLM_MODEL`; o `gpt-5-mini`, usado até 2026-12-11, foi desligado pela OpenAI nessa data e derrubou o atendimento) |
 | Observabilidade dos agentes | Langfuse (tracing) + Loguru |
 | Banco relacional | PostgreSQL 16 (17 nos dois microserviços existentes) |
 | Banco vetorial | Qdrant — busca híbrida (denso OpenAI + esparso via API própria), fusão RRF, expansão de query via HyDE |
