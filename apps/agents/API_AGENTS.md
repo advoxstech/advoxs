@@ -523,6 +523,9 @@ START → agent_node (ponto de entrada) → (transfer_to_agent) → tool_node
 ### 5.4.1 Busca automática (`agents/auto_search.py`)
 
 Com `AGENTS_AUTO_SEARCH=true` (padrão), a cada mensagem do cliente com conteúdo
+
+# Trava contra PDF duplicado na mesma conversa (segundos; 0 desliga)
+DOCUMENT_COOLDOWN_SECONDS=600
 o `agent_node` monta ele mesmo, sem chamar o modelo, as buscas que faltam no turno
 e manda para o `tool_node`; na volta, o modelo responde já com os resultados no
 histórico (`_AUTO_SEARCH_RULE` no prompt).
