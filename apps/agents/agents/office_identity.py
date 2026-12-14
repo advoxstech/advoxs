@@ -94,3 +94,77 @@ def document_acknowledgement(filenames: list[str]) -> str:
     if len(filenames) == 1:
         return "PDF gerado com sucesso. O arquivo será anexado automaticamente nesta conversa."
     return "PDFs gerados com sucesso. Os arquivos serão anexados automaticamente nesta conversa."
+
+
+def _plain(text: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn"
+    )
+
+
+_DOCUMENT_NOUN = re.compile(
+    r"\b(pdf|documento|arquivo|contrato|multa|advertencia|oficio|edital|aviso|minuta)\b"
+)
+_PROMISE = re.compile(
+    r"\b(?:vou|irei|vamos|estou|to|ja\s+estou)\s+(?:\w+\s+){0,2}?"
+    r"(?:gerar|gerando|criar|criando|redigir|redigindo|preparar|preparando|elaborar|"
+    r"elaborando|emitir|emitindo|enviar|enviando|mandar|mandando|finalizar|finalizando|"
+    r"montar|montando|fazer|fazendo)\b"
+    r"|\b(?:segue|seguem|vai|vao|ira|irao)\b[^.]{0,40}?\bem\s+anexo\b"
+    r"|\b(?:sera|serao|vai\s+ser|vao\s+ser)\s+(?:anexad|enviad|gerad)"
+    r"|\b(?:aparecer|aparecera|chegar|chegara)\b[^.]{0,25}?\b(?:anexo|conversa)\b"
+)
+# Pergunta de confirmação: o agente ainda pede autorização, então não é promessa.
+_CONFIRMATION = re.compile(
+    r"\b(posso|pode|podemos|confirma|confirmar|correto|certo|autoriza|quer que eu|"
+    r"gero|prossig|seguimos|esta ok|ta ok|tudo certo)\b"
+)
+# Pedir dado ou condicionar ("preciso de", "se quiser") não é prometer a entrega.
+_NOT_A_PROMISE = re.compile(r"\b(nao|nunca|se|preciso|precisa|precisamos|falta|faltam)\b")
+
+
+def promises_document(text: str) -> bool:
+    """O agente afirma que vai gerar/enviar um documento agora?
+
+    Caso real (GVA, 2026-12-11): "vou gerar o contrato em PDF", "tô gerando o PDF
+    agora; ele vai aparecer em anexo" — sem chamar a ferramenta, e nenhum PDF veio.
+    Uma resposta que ainda pede confirmação nunca conta: ali gerar seria passar
+    por cima do cliente.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return False
+    plain = _plain(text)
+    sentences = re.findall(r"[^.!?;\n]+[.!?;\n]?", plain)
+    if any(s.strip().endswith("?") and _CONFIRMATION.search(s) for s in sentences):
+        return False
+    if not _DOCUMENT_NOUN.search(plain):
+        return False
+    for sentence in sentences:
+        if sentence.strip().endswith("?"):
+            continue
+        # Negação/condição vale só para o trecho em que aparece: "desculpa se o
+        # serviço pareceu ruim, vou gerar o PDF" continua sendo promessa.
+        for clause in re.split(r"[,:—–]| - ", sentence):
+            if not _NOT_A_PROMISE.search(clause) and _PROMISE.search(clause):
+                return True
+    return False
+
+
+_NEW_VERSION = re.compile(
+    r"\b(corrig\w*|corre[cç]\w*|alter\w*|mud[aeo]\w*|troc\w*|ajust\w*|edit\w*|"
+    r"refa[cz]\w*|errad\w*|incluir|inclui|inclua|acrescent\w*|tir[ae]r?|"
+    r"(?:outr[oa]|nov[oa])\s+(?:vers\w*|documento|pdf|arquivo|contrato|multa|"
+    r"advertencia|oficio|edital|aviso))\b"
+)
+
+
+def asks_for_new_version(messages: list) -> bool:
+    """A última mensagem do cliente pede um documento diferente do já gerado?
+
+    "corrige o CNPJ", "faz outro contrato" liberam a geração mesmo logo depois de
+    um PDF; "manda de novo" / "cadê?" não (o PDF já está na conversa).
+    """
+    message = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
+    if message is None or not isinstance(message.content, str):
+        return False
+    return bool(_NEW_VERSION.search(_plain(message.content)))

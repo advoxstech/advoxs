@@ -12,9 +12,11 @@ from agents.helpers import strip_messages
 from agents.legal_safety import LEGAL_SAFETY_RULE, REVIEW_ANSWER, legal_review_reason
 from agents.office_identity import (
     DOCUMENT_DELIVERY_RULE,
+    asks_for_new_version,
     document_acknowledgement,
     generated_this_turn,
     identity_rule,
+    promises_document,
     requested_document_tool,
 )
 from agents.response_sources import (
@@ -38,6 +40,8 @@ from agents.tools import (
     tools,
     transfer_to_agent,
 )
+from core.safe_logging import safe_error
+from services import document_guard
 
 load_dotenv()
 
@@ -177,6 +181,41 @@ STATE_SCOPED_TOOLS = {
     "bucar_base_conhecimento_usuario",
     "buscar_base_conhecimento_agente",
 } | DOCUMENT_TOOLS
+
+
+_FORCED_DOCUMENT_NOTE = (
+    "\n\n---\n**Geração pendente:** você acabou de afirmar ao cliente que vai gerar o "
+    "documento. Chame agora a ferramenta do tipo pedido, com os dados já informados e "
+    "confirmados na conversa. Dado ausente fica de fora; nunca invente."
+)
+
+
+def _document_attempted_this_turn(messages: list) -> bool:
+    """Já houve chamada de ferramenta de documento desde a última mensagem do cliente
+    (gerada, recusada ou bloqueada pela trava)? Então não força de novo."""
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            return False
+        if isinstance(message, ToolMessage) and message.name in DOCUMENT_TOOLS:
+            return True
+    return False
+
+
+async def _force_document_call(document_tools: list, prompt: str, last_messages: list):
+    """O agente disse "vou gerar o PDF" sem chamar a ferramenta (GVA, 2026-12-11: o
+    PDF nunca veio). Pede de novo ao modelo, só com as ferramentas de documento e
+    chamada obrigatória; ele escolhe o tipo, e o tool_node confere tipo e dados."""
+    try:
+        forced = await model.bind_tools(document_tools, tool_choice="required").ainvoke(
+            [SystemMessage(content=prompt + _FORCED_DOCUMENT_NOTE), *last_messages]
+        )
+    except Exception as exc:  # noqa: BLE001 — sem a forçada, segue a resposta original
+        logger.warning("Geração forçada falhou | erro={}", safe_error(exc))
+        return None
+    calls = [c for c in forced.tool_calls if c["name"] in DOCUMENT_TOOLS]
+    if not calls:
+        return None
+    return forced.model_copy(update={"content": "", "tool_calls": calls[:1]})
 
 
 async def agent_node(state: dict) -> Command:
@@ -348,7 +387,9 @@ async def agent_node(state: dict) -> Command:
     if state.get("human_request_pending"):
         prompt += (
             "\nPEDIDO DE ATENDIMENTO JÁ REGISTRADO (caso já encaminhado ao advogado "
-            "responsável): não transfira de agente nem registre novamente."
+            "responsável): não transfira de agente nem registre novamente. A geração de "
+            "documentos fica suspensa até a equipe assumir: não prometa nem diga que vai "
+            "gerar PDF; diga que o advogado responsável cuidará do documento."
         )
     other_agents = [a for a in state.get("agents", []) if a["id"] != current["id"]]
     if state.get("human_request_pending"):
@@ -407,6 +448,22 @@ async def agent_node(state: dict) -> Command:
         response.additional_kwargs["response_sources"] = evidence
         if not response.tool_calls:
             _log_final_sources(False, [], evidence)
+
+    if not response.tool_calls and promises_document(str(response.content)):
+        document_tools = [t for t in tools_for_agent if t.name in DOCUMENT_TOOLS]
+        if not document_tools:
+            logger.warning(
+                "Promessa de documento sem ferramenta disponível | agent_id={}", current["id"]
+            )
+        elif not _document_attempted_this_turn(state["messages"]):
+            forced = await _force_document_call(document_tools, prompt, last_messages)
+            if forced is not None:
+                logger.info(
+                    "Promessa de documento sem ferramenta; geração forçada | agent_id={} | tool={}",
+                    current["id"],
+                    forced.tool_calls[0]["name"],
+                )
+                response = forced
 
     update: dict = {"messages": [response], "current_agent_id": current["id"]}
     if not response.tool_calls:
@@ -470,6 +527,8 @@ async def tool_node(state: dict) -> dict:
     blocked = set()
     document_rejections = {}
     requested_tool = requested_document_tool(state["messages"])
+    new_version = asks_for_new_version(state["messages"])
+    reserved_documents: set[str] = set()
     pending_human = state.get("human_request_pending") or any(
         call["name"] == "solicitar_atendimento_humano" for call in tool_calls
     )
@@ -506,6 +565,26 @@ async def tool_node(state: dict) -> dict:
         if tool is None:
             logger.warning("Ferramenta não encontrada | tool={}", tool_call["name"])
             continue
+
+        if tool_call["name"] in DOCUMENT_TOOLS:
+            # Um PDF por pedido: "cadê?" logo depois da autorização não gera outro.
+            record = (
+                {"status": "gerando"}
+                if tool_call["name"] in reserved_documents
+                else await document_guard.reserve(
+                    state["conversation_id"], tool_call["name"], new_version=new_version
+                )
+            )
+            if record:
+                logger.info(
+                    "Geração bloqueada: documento recente | tool={} | status={}",
+                    tool_call["name"],
+                    record.get("status"),
+                )
+                document_rejections[tool_call["id"]] = document_guard.blocked_message(record)
+                prepared.append((tool_call, None, None))
+                continue
+            reserved_documents.add(tool_call["name"])
 
         args = dict(tool_call["args"])
         if tool_call["name"] == "solicitar_atendimento_humano":
@@ -586,6 +665,11 @@ async def tool_node(state: dict) -> dict:
         else:
             content = str(observation)
             documents = []
+
+        if tool_call["name"] in DOCUMENT_TOOLS:
+            await document_guard.finish(
+                state["conversation_id"], tool_call["name"], generated=bool(documents)
+            )
 
         messages.append(
             ToolMessage(
