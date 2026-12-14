@@ -50,7 +50,15 @@ load_dotenv()
 # gpt-5-mini-2025-08-07, antes fixo aqui) foi desligado pela OpenAI em
 # 2026-12-11; o substituto oficial é o gpt-6.1-terra.
 AGENTS_LLM_MODEL = os.getenv("AGENTS_LLM_MODEL") or "gpt-6.1-terra"
-model = ChatOpenAI(model=AGENTS_LLM_MODEL, temperature=0)
+# O gpt-6.1-terra só aceita ferramentas em /v1/chat/completions com
+# reasoning_effort="none" (400 "Function tools with reasoning_effort are not
+# supported", produção 2026-12-14). Vazio = padrão do modelo.
+AGENTS_LLM_REASONING_EFFORT = os.getenv("AGENTS_LLM_REASONING_EFFORT", "none").strip()
+model = ChatOpenAI(
+    model=AGENTS_LLM_MODEL,
+    temperature=0,
+    **({"reasoning_effort": AGENTS_LLM_REASONING_EFFORT} if AGENTS_LLM_REASONING_EFFORT else {}),
+)
 
 # Injetada incondicionalmente no prompt de todo agente (agent_node), nunca
 # dependendo do texto de instructions do tenant — evita que um especialista

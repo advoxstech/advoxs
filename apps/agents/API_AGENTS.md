@@ -694,6 +694,8 @@ DATABASE_PORT=5432
 OPENAI_API_KEY=
 # Modelo dos agentes (padrão gpt-6.1-terra; gpt-5-mini desligado em 2026-12-11)
 AGENTS_LLM_MODEL=gpt-6.1-terra
+# Raciocínio (gpt-6.1-terra só aceita ferramentas com none)
+AGENTS_LLM_REASONING_EFFORT=none
 
 # Auth interna (chamadas do `api` → este serviço)
 AGENTS_API_KEY=
